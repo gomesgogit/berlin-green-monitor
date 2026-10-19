@@ -18,3 +18,14 @@ def to_reflectance(dn, processing_baseline):
     offset = BOA_OFFSET if float(processing_baseline) >= OFFSET_BASELINE else 0
     reflectance = (dn - offset) / SCALE
     return np.where(dn == 0, np.nan, reflectance)
+
+
+# SCL classes to remove: no data, defective, cloud shadow, clouds, cirrus, snow
+INVALID_SCL = [0, 1, 3, 8, 9, 10, 11]
+
+
+def mask_invalid(data, scl):
+    """Set pixels to NaN where the SCL layer marks them as invalid (clouds, shadows ...)."""
+    data = np.asarray(data, dtype="float64")
+    invalid = np.isin(scl, INVALID_SCL)
+    return np.where(invalid, np.nan, data)

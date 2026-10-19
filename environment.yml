@@ -13,6 +13,7 @@ dependencies:
   - planetary-computer
   - odc-stac
   - python-duckdb
+  - matplotlib
   - pytest
   - jupyterlab
   - ipykernel
