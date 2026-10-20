@@ -1,4 +1,10 @@
-﻿"""Project settings: area of interest, data sources and filters."""
+﻿"""Project settings: area of interest, data sources, filters and paths."""
+
+from pathlib import Path
+
+# Project folders (this file is in src/berlin_monitor/, so the project root is two levels up)
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = PROJECT_ROOT / "data"
 
 # Bounding box around Berlin in WGS84 (longitude/latitude):
 # (min longitude, min latitude, max longitude, max latitude)
@@ -18,3 +24,7 @@ CRS = "EPSG:25833"
 
 # Pixel size in metres (20 m keeps downloads small while we develop; Sentinel-2 red and NIR are 10 m)
 RESOLUTION = 20
+
+# Berlin district boundaries (ALKIS, Geoportal Berlin, licence dl-de/zero-2.0)
+DISTRICTS_WFS = "https://gdi.berlin.de/services/wfs/alkis_bezirke"
+DISTRICTS_LAYER = "alkis_bezirke:bezirksgrenzen"
