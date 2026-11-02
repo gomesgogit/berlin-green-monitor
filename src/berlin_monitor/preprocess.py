@@ -29,3 +29,12 @@ def mask_invalid(data, scl):
     data = np.asarray(data, dtype="float64")
     invalid = np.isin(scl, INVALID_SCL)
     return np.where(invalid, np.nan, data)
+
+
+# SCL class for water
+WATER_SCL = 6
+
+
+def is_water(scl):
+    """True where the SCL layer classifies a pixel as water."""
+    return np.asarray(scl) == WATER_SCL

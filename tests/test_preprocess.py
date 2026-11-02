@@ -29,3 +29,11 @@ def test_mask_removes_clouds_and_keeps_vegetation():
     assert np.isnan(result[1])
     assert np.isnan(result[2])
     assert result[3] == 0.3
+
+
+from berlin_monitor.preprocess import is_water
+
+
+def test_is_water_finds_only_class_6():
+    scl = np.array([4, 6, 5, 6])
+    assert is_water(scl).tolist() == [False, True, False, True]
