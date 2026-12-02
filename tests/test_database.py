@@ -1,0 +1,42 @@
+import pandas as pd
+import pytest
+
+from berlin_monitor.database import connect, save_results
+
+
+@pytest.fixture
+def con(tmp_path):
+    con = connect(tmp_path / "test.duckdb")
+    yield con
+    con.close()
+
+
+def make_rows(ndvi_mitte):
+    return pd.DataFrame({
+        "date": ["2025-07-01", "2025-07-01"],
+        "district_id": ["01", "02"],
+        "district_name": ["Mitte", "Pankow"],
+        "ndvi_land": [ndvi_mitte, 0.6],
+        "valid_share": [1.0, 0.9],
+        "water_share": [0.05, 0.02],
+    })
+
+
+def test_save_writes_rows(con):
+    save_results(con, make_rows(0.4))
+    n = con.sql("SELECT COUNT(*) FROM district_stats").fetchone()[0]
+    assert n == 2
+
+
+def test_saving_twice_replaces(con):
+    save_results(con, make_rows(0.4))
+    save_results(con, make_rows(0.5))
+    rows = con.sql(
+        "SELECT ndvi_land FROM district_stats WHERE district_id = '01'"
+    ).fetchall()
+    assert rows == [(0.5,)]
+
+
+def test_missing_column_raises(con):
+    with pytest.raises(ValueError):
+        save_results(con, make_rows(0.4).drop(columns="water_share"))
