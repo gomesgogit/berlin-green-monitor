@@ -40,3 +40,17 @@ def test_saving_twice_replaces(con):
 def test_missing_column_raises(con):
     with pytest.raises(ValueError):
         save_results(con, make_rows(0.4).drop(columns="water_share"))
+
+
+def test_monthly_medians_skips_cloudy_rows(con):
+    from berlin_monitor.database import monthly_medians
+    clear = make_rows(0.4)
+    cloudy = make_rows(0.9)
+    cloudy["date"] = "2025-07-15"
+    cloudy["valid_share"] = [0.5, 0.9]
+    save_results(con, clear)
+    save_results(con, cloudy)
+    result = monthly_medians(con)
+    mitte = result[result["district_id"] == "01"].iloc[0]
+    assert mitte["n_dates"] == 1
+    assert mitte["ndvi_land"] == pytest.approx(0.4)

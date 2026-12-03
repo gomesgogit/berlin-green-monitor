@@ -46,3 +46,19 @@ def save_results(con, df):
     """)
     con.unregister("new_rows")
     return len(df)
+
+
+def monthly_medians(con, min_valid=0.8):
+    """Median NDVI and water share per month and district, cloudy rows removed."""
+    return con.execute("""
+        SELECT strftime(date, '%Y-%m') AS month,
+               district_id,
+               district_name,
+               MEDIAN(ndvi_land) AS ndvi_land,
+               MEDIAN(water_share) AS water_share,
+               COUNT(*) AS n_dates
+        FROM district_stats
+        WHERE valid_share >= ?
+        GROUP BY month, district_id, district_name
+        ORDER BY district_id, month
+    """, [min_valid]).df()
