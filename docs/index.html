@@ -1,0 +1,72 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Berlin Green Monitor</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; }
+  #map { position: absolute; top: 0; bottom: 0; width: 100%; }
+  .panel { position: absolute; top: 12px; left: 12px; background: white; padding: 12px 14px;
+           border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); max-width: 280px; font-size: 14px; }
+  .panel h1 { font-size: 18px; margin: 0 0 6px; }
+  .legend { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .bar { height: 10px; flex: 1; background: linear-gradient(to right, #f7fcb9, #addd8e, #31a354, #006837); }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <h1>Berlin Green Monitor</h1>
+  <div>Median NDVI (land only) per district, clear Sentinel-2 dates, summer 2025. Click a district.</div>
+  <div class="legend"><span>0.40</span><div class="bar"></div><span>0.70</span></div>
+  <div style="margin-top:8px"><a href="https://github.com/gomesgogit/berlin-green-monitor">Code on GitHub</a></div>
+</div>
+<script>
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/positron",
+  center: [13.40, 52.51],
+  zoom: 9.5
+});
+
+map.on("load", () => {
+  map.addSource("districts", {
+    type: "geojson",
+    data: "districts.geojson",
+    attribution: "Contains modified Copernicus Sentinel data 2025 | Districts: Geoportal Berlin"
+  });
+
+  map.addLayer({
+    id: "fill", type: "fill", source: "districts",
+    paint: {
+      "fill-color": ["interpolate", ["linear"], ["get", "ndvi_summer"],
+        0.40, "#f7fcb9", 0.50, "#addd8e", 0.60, "#31a354", 0.70, "#006837"],
+      "fill-opacity": 0.75
+    }
+  });
+
+  map.addLayer({
+    id: "outline", type: "line", source: "districts",
+    paint: { "line-color": "#333", "line-width": 1 }
+  });
+
+  map.on("click", "fill", (e) => {
+    const p = e.features[0].properties;
+    new maplibregl.Popup()
+      .setLngLat(e.lngLat)
+      .setHTML(`<strong>${p.district_name}</strong><br>
+                NDVI: ${p.ndvi_summer}<br>
+                Water share: ${(p.water_share * 100).toFixed(1)} %<br>
+                Clear dates: ${p.n_dates}`)
+      .addTo(map);
+  });
+
+  map.on("mouseenter", "fill", () => { map.getCanvas().style.cursor = "pointer"; });
+  map.on("mouseleave", "fill", () => { map.getCanvas().style.cursor = ""; });
+});
+</script>
+</body>
+</html>
