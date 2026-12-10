@@ -10,21 +10,42 @@
   body { margin: 0; font-family: system-ui, sans-serif; }
   #map { position: absolute; top: 0; bottom: 0; width: 100%; }
   .panel { position: absolute; top: 12px; left: 12px; background: white; padding: 12px 14px;
-           border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); max-width: 280px; font-size: 14px; }
+           border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); max-width: 300px; font-size: 14px; }
   .panel h1 { font-size: 18px; margin: 0 0 6px; }
+  .switch { display: flex; gap: 6px; margin: 8px 0; }
+  .switch button { flex: 1; padding: 6px; border: 1px solid #888; background: #f4f4f4;
+                   border-radius: 4px; cursor: pointer; font-size: 13px; }
+  .switch button.active { background: #333; color: white; border-color: #333; }
   .legend { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-  .bar { height: 10px; flex: 1; background: linear-gradient(to right, #f7fcb9, #addd8e, #31a354, #006837); }
+  .bar { height: 10px; flex: 1; }
+  .bar.ndvi { background: linear-gradient(to right, #f7fcb9, #addd8e, #31a354, #006837); }
+  .bar.heat { background: linear-gradient(to right, #2c7bb6, #abd9e9, #ffffbf, #fdae61, #d7191c); }
+  .finding { margin-top: 10px; font-size: 13px; color: #333; }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div class="panel">
   <h1>Berlin Green Monitor</h1>
-  <div>Median NDVI (land only) per district, clear Sentinel-2 dates, summer 2025. Click a district.</div>
-  <div class="legend"><span>0.40</span><div class="bar"></div><span>0.70</span></div>
+  <div class="switch">
+    <button id="btn-ndvi" class="active">Green (NDVI)</button>
+    <button id="btn-heat">Heat</button>
+  </div>
+  <div id="desc"></div>
+  <div class="legend"><span id="leg-min"></span><div id="bar" class="bar ndvi"></div><span id="leg-max"></span></div>
+  <div class="finding"><strong>Finding:</strong> greener districts are cooler. On the two Landsat days that cover all of Berlin, the forested districts were up to 3.6 °C cooler than the median district, the dense centre up to 1.3 °C warmer. Exception: Tempelhof-Schöneberg, where the open, dry Tempelhofer Feld heats up despite being green.</div>
   <div style="margin-top:8px"><a href="https://github.com/gomesgogit/berlin-green-monitor">Code on GitHub</a></div>
 </div>
 <script>
+const VIEWS = {
+  ndvi: { layer: "ndvi-fill", bar: "bar ndvi", min: "0.40", max: "0.70",
+          desc: "Median NDVI (land only), clear Sentinel-2 dates, summer 2025. Click a district." },
+  heat: { layer: "heat-fill", bar: "bar heat", min: "-4 °C", max: "+2 °C",
+          desc: "Land surface temperature compared with the median district, Landsat, 2 July and 19 August 2025. Click a district." }
+};
+
+function signed(v) { return (v > 0 ? "+" : "") + v.toFixed(1) + " °C"; }
+
 const map = new maplibregl.Map({
   container: "map",
   style: "https://tiles.openfreemap.org/styles/positron",
@@ -32,18 +53,51 @@ const map = new maplibregl.Map({
   zoom: 9.5
 });
 
+function show(name) {
+  for (const [key, view] of Object.entries(VIEWS)) {
+    map.setLayoutProperty(view.layer, "visibility", key === name ? "visible" : "none");
+    document.getElementById("btn-" + key).classList.toggle("active", key === name);
+  }
+  const v = VIEWS[name];
+  document.getElementById("desc").textContent = v.desc;
+  document.getElementById("leg-min").textContent = v.min;
+  document.getElementById("leg-max").textContent = v.max;
+  document.getElementById("bar").className = v.bar;
+}
+
+function popup(e) {
+  const p = e.features[0].properties;
+  new maplibregl.Popup()
+    .setLngLat(e.lngLat)
+    .setHTML(`<strong>${p.district_name}</strong><br>
+              NDVI: ${p.ndvi_summer}<br>
+              Surface temperature: ${signed(Number(p.lst_rel))} vs. median district<br>
+              Water share: ${(p.water_share * 100).toFixed(1)} %<br>
+              Dates: ${p.n_dates} (NDVI), ${p.n_heat_dates} (heat)`)
+    .addTo(map);
+}
+
 map.on("load", () => {
   map.addSource("districts", {
     type: "geojson",
     data: "districts.geojson",
-    attribution: "Contains modified Copernicus Sentinel data 2025 | Districts: Geoportal Berlin"
+    attribution: "Contains modified Copernicus Sentinel data 2025 | Landsat data courtesy of the U.S. Geological Survey | Districts: Geoportal Berlin"
   });
 
   map.addLayer({
-    id: "fill", type: "fill", source: "districts",
+    id: "ndvi-fill", type: "fill", source: "districts",
     paint: {
       "fill-color": ["interpolate", ["linear"], ["get", "ndvi_summer"],
         0.40, "#f7fcb9", 0.50, "#addd8e", 0.60, "#31a354", 0.70, "#006837"],
+      "fill-opacity": 0.75
+    }
+  });
+
+  map.addLayer({
+    id: "heat-fill", type: "fill", source: "districts", layout: { visibility: "none" },
+    paint: {
+      "fill-color": ["interpolate", ["linear"], ["get", "lst_rel"],
+        -4, "#2c7bb6", -2, "#abd9e9", 0, "#ffffbf", 1, "#fdae61", 2, "#d7191c"],
       "fill-opacity": 0.75
     }
   });
@@ -53,19 +107,15 @@ map.on("load", () => {
     paint: { "line-color": "#333", "line-width": 1 }
   });
 
-  map.on("click", "fill", (e) => {
-    const p = e.features[0].properties;
-    new maplibregl.Popup()
-      .setLngLat(e.lngLat)
-      .setHTML(`<strong>${p.district_name}</strong><br>
-                NDVI: ${p.ndvi_summer}<br>
-                Water share: ${(p.water_share * 100).toFixed(1)} %<br>
-                Clear dates: ${p.n_dates}`)
-      .addTo(map);
-  });
+  for (const id of ["ndvi-fill", "heat-fill"]) {
+    map.on("click", id, popup);
+    map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
+  }
 
-  map.on("mouseenter", "fill", () => { map.getCanvas().style.cursor = "pointer"; });
-  map.on("mouseleave", "fill", () => { map.getCanvas().style.cursor = ""; });
+  document.getElementById("btn-ndvi").addEventListener("click", () => show("ndvi"));
+  document.getElementById("btn-heat").addEventListener("click", () => show("heat"));
+  show("ndvi");
 });
 </script>
 </body>
