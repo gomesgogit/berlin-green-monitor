@@ -54,3 +54,21 @@ def test_monthly_medians_skips_cloudy_rows(con):
     mitte = result[result["district_id"] == "01"].iloc[0]
     assert mitte["n_dates"] == 1
     assert mitte["ndvi_land"] == pytest.approx(0.4)
+
+
+def test_save_heat_writes_and_replaces(con):
+    from berlin_monitor.database import save_heat_results
+    rows = pd.DataFrame({
+        "date": ["2025-07-02", "2025-07-02"],
+        "district_id": ["01", "02"],
+        "district_name": ["Mitte", "Pankow"],
+        "lst_land": [44.2, 43.6],
+        "valid_share": [0.98, 1.0],
+    })
+    save_heat_results(con, rows)
+    rows["lst_land"] = [45.0, 43.6]
+    save_heat_results(con, rows)
+    result = con.sql(
+        "SELECT district_id, lst_land FROM heat_stats ORDER BY district_id"
+    ).fetchall()
+    assert result == [("01", 45.0), ("02", 43.6)]
