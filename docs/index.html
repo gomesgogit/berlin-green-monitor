@@ -20,6 +20,9 @@
   .bar { height: 10px; flex: 1; }
   .bar.ndvi { background: linear-gradient(to right, #f7fcb9, #addd8e, #31a354, #006837); }
   .bar.heat { background: linear-gradient(to right, #2c7bb6, #abd9e9, #ffffbf, #fdae61, #d7191c); }
+  .slider { margin-top: 10px; }
+  .slider input { width: 100%; }
+  #slider-label { font-size: 13px; font-weight: 600; text-align: center; }
   .finding { margin-top: 10px; font-size: 13px; color: #333; }
   .hint { margin-top: 6px; font-size: 12px; color: #666; }
 </style>
@@ -35,35 +38,75 @@
   </div>
   <div id="desc"></div>
   <div class="legend"><span id="leg-min"></span><div id="bar" class="bar ndvi"></div><span id="leg-max"></span></div>
+  <div class="slider">
+    <input type="range" id="slider" min="0" max="0" step="1" value="0">
+    <div id="slider-label">Summer summary</div>
+  </div>
   <div id="hint" class="hint" style="display:none">3D view: right-drag (or two fingers) to rotate and tilt.</div>
   <div class="finding"><strong>Finding:</strong> greener districts are cooler. On the two Landsat days that cover all of Berlin, the forested districts were up to 3.6 °C cooler than the median district, the dense centre up to 1.3 °C warmer. Exception: Tempelhof-Schöneberg, where the open, dry Tempelhofer Feld heats up despite being green.</div>
   <div style="margin-top:8px"><a href="https://github.com/gomesgogit/berlin-green-monitor">Code on GitHub</a></div>
 </div>
 <script>
-const VIEWS = {
-  ndvi: { layer: "ndvi-fill", bar: "bar ndvi", min: "0.40", max: "0.70",
-          desc: "Median NDVI (land only), clear Sentinel-2 dates, summer 2025. Click a district." },
-  heat: { layer: "heat-fill", bar: "bar heat", min: "-4 °C", max: "+2 °C",
-          desc: "Land surface temperature compared with the median district, Landsat, 2 July and 19 August 2025. Click a district." }
+const STOPS = {
+  ndvi: [0.40, "#f7fcb9", 0.50, "#addd8e", 0.60, "#31a354", 0.70, "#006837"],
+  heatRel: [-4, "#2c7bb6", -2, "#abd9e9", 0, "#ffffbf", 1, "#fdae61", 2, "#d7191c"],
+  heatAbs: [28, "#2c7bb6", 33, "#abd9e9", 37, "#ffffbf", 41, "#fdae61", 46, "#d7191c"]
 };
+
+const LAYERS = {
+  ndvi: {
+    id: "ndvi-fill", prefix: "ndvi_20", summary: "ndvi_summer", bar: "bar ndvi",
+    summaryStops: STOPS.ndvi, dateStops: STOPS.ndvi,
+    summaryLegend: ["0.40", "0.70"], dateLegend: ["0.40", "0.70"],
+    summaryDesc: "Median NDVI (land only), clear Sentinel-2 dates, summer 2025. Click a district.",
+    dateDesc: d => `NDVI (land only) on ${d}, Sentinel-2. Grey: too cloudy that day.`
+  },
+  heat: {
+    id: "heat-fill", prefix: "lst_20", summary: "lst_rel", bar: "bar heat",
+    summaryStops: STOPS.heatRel, dateStops: STOPS.heatAbs,
+    summaryLegend: ["-4 °C", "+2 °C"], dateLegend: ["28 °C", "46 °C"],
+    summaryDesc: "Land surface temperature compared with the median district, Landsat, 2 July and 19 August 2025. Click a district.",
+    dateDesc: d => `Land surface temperature on ${d}, Landsat. Grey: clouds or outside the image that day.`
+  }
+};
+
 const HOME = { center: [13.40, 52.51], zoom: 9.5, pitch: 0, bearing: 0 };
 const CITY_3D = { center: [13.375, 52.513], zoom: 14.5, pitch: 60, bearing: -20 };
+const state = { layer: "ndvi", idx: 0 };
+const DATES = { ndvi: [], heat: [] };
 let is3d = false;
 
+function colorBy(prop, stops) {
+  return ["case", ["==", ["typeof", ["get", prop]], "number"],
+          ["interpolate", ["linear"], ["get", prop], ...stops],
+          "#cccccc"];
+}
+function currentProp() {
+  return state.idx === 0 ? LAYERS[state.layer].summary : DATES[state.layer][state.idx - 1];
+}
+function dateOf(prop) { return prop.replace(/^(ndvi|lst)_/, ""); }
 function signed(v) { return (v > 0 ? "+" : "") + v.toFixed(1) + " °C"; }
 
 const map = new maplibregl.Map({ container: "map", style: "https://tiles.openfreemap.org/styles/positron", ...HOME });
 
-function show(name) {
-  for (const [key, view] of Object.entries(VIEWS)) {
-    map.setLayoutProperty(view.layer, "visibility", key === name ? "visible" : "none");
-    document.getElementById("btn-" + key).classList.toggle("active", key === name);
+function render() {
+  const L = LAYERS[state.layer];
+  const isDate = state.idx > 0;
+  const prop = currentProp();
+  for (const [key, layer] of Object.entries(LAYERS)) {
+    map.setLayoutProperty(layer.id, "visibility", key === state.layer ? "visible" : "none");
+    document.getElementById("btn-" + key).classList.toggle("active", key === state.layer);
   }
-  const v = VIEWS[name];
-  document.getElementById("desc").textContent = v.desc;
-  document.getElementById("leg-min").textContent = v.min;
-  document.getElementById("leg-max").textContent = v.max;
-  document.getElementById("bar").className = v.bar;
+  map.setPaintProperty(L.id, "fill-color", colorBy(prop, isDate ? L.dateStops : L.summaryStops));
+  const [min, max] = isDate ? L.dateLegend : L.summaryLegend;
+  document.getElementById("leg-min").textContent = min;
+  document.getElementById("leg-max").textContent = max;
+  document.getElementById("bar").className = L.bar;
+  document.getElementById("desc").textContent = isDate ? L.dateDesc(dateOf(prop)) : L.summaryDesc;
+  const slider = document.getElementById("slider");
+  slider.max = DATES[state.layer].length;
+  slider.value = state.idx;
+  document.getElementById("slider-label").textContent = isDate ? dateOf(prop) : "Summer summary";
 }
 
 function toggle3d() {
@@ -76,40 +119,44 @@ function toggle3d() {
 
 function popup(e) {
   const p = e.features[0].properties;
+  let extra = "";
+  if (state.idx > 0) {
+    const prop = currentProp();
+    const v = p[prop];
+    const text = (typeof v !== "number") ? "no data"
+               : (state.layer === "heat" ? v.toFixed(1) + " °C" : v);
+    extra = `<br><em>On ${dateOf(prop)}:</em> ${text}`;
+  }
   new maplibregl.Popup()
     .setLngLat(e.lngLat)
     .setHTML(`<strong>${p.district_name}</strong><br>
-              NDVI: ${p.ndvi_summer}<br>
+              NDVI (summer): ${p.ndvi_summer}<br>
               Surface temperature: ${signed(Number(p.lst_rel))} vs. median district<br>
-              Water share: ${(p.water_share * 100).toFixed(1)} %<br>
-              Dates: ${p.n_dates} (NDVI), ${p.n_heat_dates} (heat)`)
+              Water share: ${(p.water_share * 100).toFixed(1)} %${extra}`)
     .addTo(map);
 }
 
-map.on("load", () => {
+map.on("load", async () => {
+  const data = await (await fetch("districts.geojson")).json();
+  const keys = new Set(data.features.flatMap(f => Object.keys(f.properties)));
+  DATES.ndvi = [...keys].filter(k => k.startsWith(LAYERS.ndvi.prefix)).sort();
+  DATES.heat = [...keys].filter(k => k.startsWith(LAYERS.heat.prefix)).sort();
+
   map.addSource("districts", {
     type: "geojson",
-    data: "districts.geojson",
+    data: data,
     attribution: "Contains modified Copernicus Sentinel data 2025 | Landsat data courtesy of the U.S. Geological Survey | Districts: Geoportal Berlin"
   });
 
-  map.addLayer({
-    id: "ndvi-fill", type: "fill", source: "districts",
-    paint: {
-      "fill-color": ["interpolate", ["linear"], ["get", "ndvi_summer"],
-        0.40, "#f7fcb9", 0.50, "#addd8e", 0.60, "#31a354", 0.70, "#006837"],
-      "fill-opacity": 0.75
-    }
-  });
-
-  map.addLayer({
-    id: "heat-fill", type: "fill", source: "districts", layout: { visibility: "none" },
-    paint: {
-      "fill-color": ["interpolate", ["linear"], ["get", "lst_rel"],
-        -4, "#2c7bb6", -2, "#abd9e9", 0, "#ffffbf", 1, "#fdae61", 2, "#d7191c"],
-      "fill-opacity": 0.75
-    }
-  });
+  for (const L of Object.values(LAYERS)) {
+    map.addLayer({
+      id: L.id, type: "fill", source: "districts",
+      paint: { "fill-color": colorBy(L.summary, L.summaryStops), "fill-opacity": 0.75 }
+    });
+    map.on("click", L.id, popup);
+    map.on("mouseenter", L.id, () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", L.id, () => { map.getCanvas().style.cursor = ""; });
+  }
 
   map.addLayer({
     id: "outline", type: "line", source: "districts",
@@ -128,16 +175,11 @@ map.on("load", () => {
     }
   });
 
-  for (const id of ["ndvi-fill", "heat-fill"]) {
-    map.on("click", id, popup);
-    map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
-  }
-
-  document.getElementById("btn-ndvi").addEventListener("click", () => show("ndvi"));
-  document.getElementById("btn-heat").addEventListener("click", () => show("heat"));
+  document.getElementById("btn-ndvi").addEventListener("click", () => { state.layer = "ndvi"; state.idx = 0; render(); });
+  document.getElementById("btn-heat").addEventListener("click", () => { state.layer = "heat"; state.idx = 0; render(); });
   document.getElementById("btn-3d").addEventListener("click", toggle3d);
-  show("ndvi");
+  document.getElementById("slider").addEventListener("input", e => { state.idx = Number(e.target.value); render(); });
+  render();
 });
 </script>
 </body>
