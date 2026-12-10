@@ -23,3 +23,22 @@ def load_scenes(items, bands=S2_BANDS, bbox=BERLIN_BBOX, crs=CRS, resolution=RES
         groupby="solar_day",
         resampling={"*": "bilinear", "SCL": "nearest"},
     )
+
+
+import odc.stac
+
+from berlin_monitor.config import BERLIN_BBOX, CRS
+
+LANDSAT_BANDS = ["lwir11", "qa_pixel"]
+
+
+def load_landsat(items, bbox=BERLIN_BBOX, crs=CRS, resolution=30):
+    """Load Landsat surface temperature and quality layer, one mosaic per day.
+
+    qa_pixel holds bit flags, so it must use nearest neighbour, never averaging.
+    """
+    return odc.stac.load(
+        items, bands=LANDSAT_BANDS, bbox=bbox, crs=crs, resolution=resolution,
+        groupby="solar_day",
+        resampling={"lwir11": "bilinear", "qa_pixel": "nearest"},
+    )

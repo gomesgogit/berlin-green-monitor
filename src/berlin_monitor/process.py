@@ -45,3 +45,27 @@ def process_date(items, date, districts=None):
     rows = rows.merge(districts[["district_id", "district_name"]], on="district_id")
     rows["date"] = pd.Timestamp(date)
     return rows
+
+
+from berlin_monitor.load import load_landsat
+from berlin_monitor.thermal import is_cloudy, is_water_landsat, to_celsius
+
+
+def process_heat_date(items, date, districts=None):
+    """Turn the Landsat scenes of one date into one row per district."""
+    if districts is None:
+        districts = load_districts()
+    day_items = [it for it in items if it.datetime.date() == date]
+    st = day_items[0].assets["lwir11"].extra_fields["raster:bands"][0]
+
+    ds = load_landsat(day_items).isel(time=0)
+    transform = ds.odc.geobox.affine
+    qa = ds["qa_pixel"].values
+    temp = to_celsius(ds["lwir11"].values, scale=st["scale"], offset=st["offset"])
+    temp_land = np.where(is_cloudy(qa) | is_water_landsat(qa), np.nan, temp)
+
+    stats = _with_id_column(zonal_mean(temp_land, transform, districts))
+    rows = stats[["district_id", "mean", "valid_share"]].rename(columns={"mean": "lst_land"})
+    rows = rows.merge(districts[["district_id", "district_name"]], on="district_id")
+    rows["date"] = pd.Timestamp(date)
+    return rows
