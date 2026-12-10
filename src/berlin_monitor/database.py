@@ -95,3 +95,28 @@ def monthly_medians(con, min_valid=0.8):
         GROUP BY month, district_id, district_name
         ORDER BY district_id, month
     """, [min_valid]).df()
+
+
+def relative_heat(con, min_valid=0.8):
+    """Surface temperature relative to Berlin's median district, complete dates only.
+
+    A date is complete when every district has valid_share >= min_valid.
+    Returns the mean relative temperature per district and the number of dates used.
+    """
+    return con.execute("""
+        WITH complete AS (
+            SELECT date FROM heat_stats
+            GROUP BY date
+            HAVING COUNT(*) FILTER (WHERE valid_share >= ?)
+                   = (SELECT COUNT(DISTINCT district_id) FROM heat_stats)
+        ),
+        rel AS (
+            SELECT h.district_id,
+                   h.lst_land - MEDIAN(h.lst_land) OVER (PARTITION BY h.date) AS lst_rel
+            FROM heat_stats h
+            JOIN complete c ON h.date = c.date
+        )
+        SELECT district_id, AVG(lst_rel) AS lst_rel, COUNT(*) AS n_heat_dates
+        FROM rel
+        GROUP BY district_id
+    """, [min_valid]).df()

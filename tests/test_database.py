@@ -72,3 +72,21 @@ def test_save_heat_writes_and_replaces(con):
         "SELECT district_id, lst_land FROM heat_stats ORDER BY district_id"
     ).fetchall()
     assert result == [("01", 45.0), ("02", 43.6)]
+
+
+def test_relative_heat_uses_complete_dates_only(con):
+    from berlin_monitor.database import relative_heat, save_heat_results
+    complete = pd.DataFrame({
+        "date": ["2025-07-02", "2025-07-02"],
+        "district_id": ["01", "02"],
+        "district_name": ["Mitte", "Pankow"],
+        "lst_land": [44.0, 42.0],
+        "valid_share": [1.0, 1.0],
+    })
+    cloudy = complete.assign(date="2025-07-19", lst_land=[50.0, 30.0], valid_share=[0.5, 1.0])
+    save_heat_results(con, complete)
+    save_heat_results(con, cloudy)
+    result = relative_heat(con).set_index("district_id")
+    assert result.loc["01", "lst_rel"] == pytest.approx(1.0)
+    assert result.loc["02", "lst_rel"] == pytest.approx(-1.0)
+    assert result.loc["01", "n_heat_dates"] == 1
