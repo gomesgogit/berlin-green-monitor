@@ -19,6 +19,6 @@ def test_trees_per_district_counts_and_height():
     out = trees_per_district(trees, districts).set_index("district_id")
     assert out.loc["01", "n_street"] == 2
     assert out.loc["01", "n_park"] == 1
-    assert out.loc["01", "tree_height_median"] == 15.0
+    assert out.loc["01", "tree_height_mean"] == 15.0
     assert out.loc["01", "trees_per_km2"] == 3.0
     assert out.loc["02", "n_park"] == 0

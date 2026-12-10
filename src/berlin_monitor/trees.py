@@ -31,7 +31,7 @@ def load_trees():
 
 
 def trees_per_district(trees, districts):
-    """Tree counts, density and median height per district.
+    """Tree counts, density and mean height per district.
 
     Trees are assigned by location (spatial join), not by the register's district name.
     A height of 0 means "not recorded" and is ignored for the median.
@@ -48,7 +48,7 @@ def trees_per_district(trees, districts):
     out = pd.DataFrame({
         "n_street": counts.get("street", 0),
         "n_park": counts.get("park", 0),
-        "tree_height_median": height.groupby(joined["district_id"]).median(),
+        "tree_height_mean": height.groupby(joined["district_id"]).mean(),
         "area_km2": area_km2,
     }).fillna({"n_street": 0, "n_park": 0})
     out["trees_per_km2"] = (out["n_street"] + out["n_park"]) / out["area_km2"]

@@ -132,7 +132,7 @@ function popup(e) {
     .setHTML(`<strong>${p.district_name}</strong><br>
               NDVI (summer): ${p.ndvi_summer}<br>
               Surface temperature: ${signed(Number(p.lst_rel))} vs. median district<br>
-              Water share: ${(p.water_share * 100).toFixed(1)} %${extra}`)
+              Water share: ${(p.water_share * 100).toFixed(1)} %<br>Street trees (register, forests not included): ${p.street_trees_per_km2} per km² of district area, mean height ${p.tree_height_mean} m${extra}`)
     .addTo(map);
 }
 
@@ -145,7 +145,7 @@ map.on("load", async () => {
   map.addSource("districts", {
     type: "geojson",
     data: data,
-    attribution: "Contains modified Copernicus Sentinel data 2025 | Landsat data courtesy of the U.S. Geological Survey | Districts: Geoportal Berlin"
+    attribution: "Contains modified Copernicus Sentinel data 2025 | Landsat data courtesy of the U.S. Geological Survey | Districts and trees: Geoportal Berlin"
   });
 
   for (const L of Object.values(LAYERS)) {
@@ -184,3 +184,4 @@ map.on("load", async () => {
 </script>
 </body>
 </html>
+

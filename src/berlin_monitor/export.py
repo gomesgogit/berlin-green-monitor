@@ -2,6 +2,7 @@
 from berlin_monitor.boundaries import load_districts
 from berlin_monitor.config import PROJECT_ROOT
 from berlin_monitor.database import connect, relative_heat
+from berlin_monitor.trees import load_trees, trees_per_district
 
 WEB_DIR = PROJECT_ROOT / "docs"
 
@@ -20,7 +21,7 @@ def _per_date(con, table, column, prefix, min_valid, decimals):
 
 
 def export_geojson(path=WEB_DIR / "districts.geojson", min_valid=0.8):
-    """Write one polygon per district: summer summary plus one value per date."""
+    """Write one polygon per district: summer summary, values per date, and trees."""
     con = connect()
     try:
         summer = con.execute("""
@@ -39,8 +40,13 @@ def export_geojson(path=WEB_DIR / "districts.geojson", min_valid=0.8):
         con.close()
 
     districts = load_districts()[["district_id", "district_name", "geometry"]]
+    trees = trees_per_district(load_trees(), districts)[
+        ["district_id", "street_trees_per_km2", "tree_height_mean"]
+    ]
+
     gdf = (districts.merge(summer, on="district_id")
                     .merge(heat, on="district_id", how="left")
+                    .merge(trees, on="district_id", how="left")
                     .merge(ndvi_dates, on="district_id", how="left")
                     .merge(lst_dates, on="district_id", how="left"))
     gdf[["ndvi_summer", "water_share"]] = gdf[["ndvi_summer", "water_share"]].round(3)
