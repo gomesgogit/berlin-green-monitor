@@ -21,6 +21,7 @@
   .bar.ndvi { background: linear-gradient(to right, #f7fcb9, #addd8e, #31a354, #006837); }
   .bar.heat { background: linear-gradient(to right, #2c7bb6, #abd9e9, #ffffbf, #fdae61, #d7191c); }
   .finding { margin-top: 10px; font-size: 13px; color: #333; }
+  .hint { margin-top: 6px; font-size: 12px; color: #666; }
 </style>
 </head>
 <body>
@@ -30,9 +31,11 @@
   <div class="switch">
     <button id="btn-ndvi" class="active">Green (NDVI)</button>
     <button id="btn-heat">Heat</button>
+    <button id="btn-3d">3D</button>
   </div>
   <div id="desc"></div>
   <div class="legend"><span id="leg-min"></span><div id="bar" class="bar ndvi"></div><span id="leg-max"></span></div>
+  <div id="hint" class="hint" style="display:none">3D view: right-drag (or two fingers) to rotate and tilt.</div>
   <div class="finding"><strong>Finding:</strong> greener districts are cooler. On the two Landsat days that cover all of Berlin, the forested districts were up to 3.6 °C cooler than the median district, the dense centre up to 1.3 °C warmer. Exception: Tempelhof-Schöneberg, where the open, dry Tempelhofer Feld heats up despite being green.</div>
   <div style="margin-top:8px"><a href="https://github.com/gomesgogit/berlin-green-monitor">Code on GitHub</a></div>
 </div>
@@ -43,15 +46,13 @@ const VIEWS = {
   heat: { layer: "heat-fill", bar: "bar heat", min: "-4 °C", max: "+2 °C",
           desc: "Land surface temperature compared with the median district, Landsat, 2 July and 19 August 2025. Click a district." }
 };
+const HOME = { center: [13.40, 52.51], zoom: 9.5, pitch: 0, bearing: 0 };
+const CITY_3D = { center: [13.375, 52.513], zoom: 14.5, pitch: 60, bearing: -20 };
+let is3d = false;
 
 function signed(v) { return (v > 0 ? "+" : "") + v.toFixed(1) + " °C"; }
 
-const map = new maplibregl.Map({
-  container: "map",
-  style: "https://tiles.openfreemap.org/styles/positron",
-  center: [13.40, 52.51],
-  zoom: 9.5
-});
+const map = new maplibregl.Map({ container: "map", style: "https://tiles.openfreemap.org/styles/positron", ...HOME });
 
 function show(name) {
   for (const [key, view] of Object.entries(VIEWS)) {
@@ -63,6 +64,14 @@ function show(name) {
   document.getElementById("leg-min").textContent = v.min;
   document.getElementById("leg-max").textContent = v.max;
   document.getElementById("bar").className = v.bar;
+}
+
+function toggle3d() {
+  is3d = !is3d;
+  map.setLayoutProperty("buildings-3d", "visibility", is3d ? "visible" : "none");
+  map.easeTo({ ...(is3d ? CITY_3D : HOME), duration: 2000 });
+  document.getElementById("btn-3d").classList.toggle("active", is3d);
+  document.getElementById("hint").style.display = is3d ? "block" : "none";
 }
 
 function popup(e) {
@@ -107,6 +116,18 @@ map.on("load", () => {
     paint: { "line-color": "#333", "line-width": 1 }
   });
 
+  const buildingSource = map.getStyle().layers.find(l => l["source-layer"] === "building").source;
+  map.addLayer({
+    id: "buildings-3d", type: "fill-extrusion", source: buildingSource,
+    "source-layer": "building", minzoom: 13, layout: { visibility: "none" },
+    paint: {
+      "fill-extrusion-color": "#e8e4dc",
+      "fill-extrusion-height": ["coalesce", ["get", "render_height"], 10],
+      "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+      "fill-extrusion-opacity": 0.85
+    }
+  });
+
   for (const id of ["ndvi-fill", "heat-fill"]) {
     map.on("click", id, popup);
     map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
@@ -115,6 +136,7 @@ map.on("load", () => {
 
   document.getElementById("btn-ndvi").addEventListener("click", () => show("ndvi"));
   document.getElementById("btn-heat").addEventListener("click", () => show("heat"));
+  document.getElementById("btn-3d").addEventListener("click", toggle3d);
   show("ndvi");
 });
 </script>
