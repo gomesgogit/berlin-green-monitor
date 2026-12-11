@@ -120,3 +120,34 @@ def relative_heat(con, min_valid=0.8):
         FROM rel
         GROUP BY district_id
     """, [min_valid]).df()
+
+
+from berlin_monitor.config import PROJECT_ROOT
+
+RESULTS_DIR = PROJECT_ROOT / "results"
+TABLES = ["district_stats", "heat_stats"]
+
+
+def dump_results(con, folder=RESULTS_DIR):
+    """Write each table to a CSV file, sorted, so Git shows clean changes."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for table in TABLES:
+        path = (folder / f"{table}.csv").as_posix()
+        con.execute(f"COPY (SELECT * FROM {table} ORDER BY date, district_id) TO '{path}' (HEADER)")
+    return folder
+
+
+def load_results(con, folder=RESULTS_DIR):
+    """Load the CSV files into the tables (insert or replace). Missing files are skipped."""
+    counts = {}
+    for table in TABLES:
+        path = folder / f"{table}.csv"
+        if not path.exists():
+            continue
+        con.execute(
+            f"INSERT OR REPLACE INTO {table} "
+            f"SELECT * FROM read_csv(?, header = true, types = {{'district_id': 'VARCHAR'}})",
+            [path.as_posix()],
+        )
+        counts[table] = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    return counts

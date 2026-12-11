@@ -90,3 +90,17 @@ def test_relative_heat_uses_complete_dates_only(con):
     assert result.loc["01", "lst_rel"] == pytest.approx(1.0)
     assert result.loc["02", "lst_rel"] == pytest.approx(-1.0)
     assert result.loc["01", "n_heat_dates"] == 1
+
+
+def test_dump_and_load_round_trip(con, tmp_path):
+    from berlin_monitor.database import connect, dump_results, load_results
+    save_results(con, make_rows(0.4))
+    dump_results(con, tmp_path)
+
+    fresh = connect(tmp_path / "fresh.duckdb")
+    counts = load_results(fresh, tmp_path)
+    ids = [r[0] for r in fresh.sql("SELECT district_id FROM district_stats ORDER BY district_id").fetchall()]
+    fresh.close()
+
+    assert counts["district_stats"] == 2
+    assert ids == ["01", "02"]
