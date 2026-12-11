@@ -1,9 +1,11 @@
 ﻿"""Store district results in a DuckDB database."""
 import duckdb
 
-from berlin_monitor.config import DATA_DIR
+from berlin_monitor.config import DATA_DIR, PROJECT_ROOT
 
 DB_FILE = DATA_DIR / "berlin_monitor.duckdb"
+RESULTS_DIR = PROJECT_ROOT / "results"
+TABLES = ["district_stats", "heat_stats"]
 
 CREATE_SQL = """
 CREATE TABLE IF NOT EXISTS district_stats (
@@ -97,15 +99,17 @@ def monthly_medians(con, min_valid=0.8):
     """, [min_valid]).df()
 
 
-def relative_heat(con, min_valid=0.8):
+def relative_heat(con, min_valid=0.8, start="1900-01-01", end="2100-12-31"):
     """Surface temperature relative to Berlin's median district, complete dates only.
 
     A date is complete when every district has valid_share >= min_valid.
+    Only dates between start and end are used.
     Returns the mean relative temperature per district and the number of dates used.
     """
     return con.execute("""
         WITH complete AS (
             SELECT date FROM heat_stats
+            WHERE date BETWEEN ? AND ?
             GROUP BY date
             HAVING COUNT(*) FILTER (WHERE valid_share >= ?)
                    = (SELECT COUNT(DISTINCT district_id) FROM heat_stats)
@@ -119,13 +123,7 @@ def relative_heat(con, min_valid=0.8):
         SELECT district_id, AVG(lst_rel) AS lst_rel, COUNT(*) AS n_heat_dates
         FROM rel
         GROUP BY district_id
-    """, [min_valid]).df()
-
-
-from berlin_monitor.config import PROJECT_ROOT
-
-RESULTS_DIR = PROJECT_ROOT / "results"
-TABLES = ["district_stats", "heat_stats"]
+    """, [start, end, min_valid]).df()
 
 
 def dump_results(con, folder=RESULTS_DIR):
