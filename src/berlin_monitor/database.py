@@ -125,15 +125,27 @@ def relative_heat(con, min_valid=0.8, start="1900-01-01", end="2100-12-31"):
         GROUP BY district_id
     """, [start, end, min_valid]).df()
 
+# Decimals to keep in the CSV files. The database keeps full precision.
+# Rounding removes floating-point noise, so laptop and cloud write the same text.
+ROUNDING = {
+    "district_stats": "round(ndvi_land, 4) AS ndvi_land, "
+                      "round(valid_share, 4) AS valid_share, "
+                      "round(water_share, 4) AS water_share",
+    "heat_stats": "round(lst_land, 2) AS lst_land, "
+                  "round(valid_share, 4) AS valid_share",
+}
+
 
 def dump_results(con, folder=RESULTS_DIR):
-    """Write each table to a CSV file, sorted, so Git shows clean changes."""
+    """Write each table to a CSV file, rounded and sorted, so Git shows only real changes."""
     folder.mkdir(parents=True, exist_ok=True)
     for table in TABLES:
         path = (folder / f"{table}.csv").as_posix()
-        con.execute(f"COPY (SELECT * FROM {table} ORDER BY date, district_id) TO '{path}' (HEADER)")
+        con.execute(
+            f"COPY (SELECT * REPLACE ({ROUNDING[table]}) FROM {table} "
+            f"ORDER BY date, district_id) TO '{path}' (HEADER)"
+        )
     return folder
-
 
 def load_results(con, folder=RESULTS_DIR):
     """Load the CSV files into the tables (insert or replace). Missing files are skipped."""
