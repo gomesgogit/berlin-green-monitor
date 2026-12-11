@@ -54,3 +54,21 @@ def trees_per_district(trees, districts):
     out["trees_per_km2"] = (out["n_street"] + out["n_park"]) / out["area_km2"]
     out["street_trees_per_km2"] = out["n_street"] / out["area_km2"]
     return out.round(1).rename_axis("district_id").reset_index()
+
+
+from berlin_monitor.config import PROJECT_ROOT
+
+TREE_STATS_FILE = PROJECT_ROOT / "results" / "tree_stats.csv"
+
+
+def save_tree_stats(districts, path=TREE_STATS_FILE):
+    """Count trees per district once and save the small summary (one row per district)."""
+    stats = trees_per_district(load_trees(), districts)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stats.to_csv(path, index=False)
+    return stats
+
+
+def load_tree_stats(path=TREE_STATS_FILE):
+    """Read the saved per-district tree summary."""
+    return pd.read_csv(path, dtype={"district_id": str})

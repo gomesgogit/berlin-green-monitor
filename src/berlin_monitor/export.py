@@ -2,7 +2,7 @@
 from berlin_monitor.boundaries import load_districts
 from berlin_monitor.config import PROJECT_ROOT
 from berlin_monitor.database import connect, relative_heat
-from berlin_monitor.trees import load_trees, trees_per_district
+from berlin_monitor.trees import load_tree_stats
 
 WEB_DIR = PROJECT_ROOT / "docs"
 
@@ -40,7 +40,7 @@ def export_geojson(path=WEB_DIR / "districts.geojson", min_valid=0.8):
         con.close()
 
     districts = load_districts()[["district_id", "district_name", "geometry"]]
-    trees = trees_per_district(load_trees(), districts)[
+    trees = load_tree_stats()[
         ["district_id", "street_trees_per_km2", "tree_height_mean"]
     ]
 
@@ -58,3 +58,4 @@ def export_geojson(path=WEB_DIR / "districts.geojson", min_valid=0.8):
     path.parent.mkdir(exist_ok=True)
     gdf.to_file(path, driver="GeoJSON")
     return path
+

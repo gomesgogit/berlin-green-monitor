@@ -22,3 +22,11 @@ def test_trees_per_district_counts_and_height():
     assert out.loc["01", "tree_height_mean"] == 15.0
     assert out.loc["01", "trees_per_km2"] == 3.0
     assert out.loc["02", "n_park"] == 0
+
+
+def test_load_tree_stats_keeps_leading_zeros(tmp_path):
+    from berlin_monitor.trees import load_tree_stats
+    path = tmp_path / "tree_stats.csv"
+    path.write_text("district_id,street_trees_per_km2\n009,256.4\n")
+    df = load_tree_stats(path)
+    assert df.loc[0, "district_id"] == "009"
